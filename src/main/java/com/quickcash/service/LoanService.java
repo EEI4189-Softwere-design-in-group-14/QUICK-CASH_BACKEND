@@ -24,6 +24,7 @@ import java.util.List;
 import java.util.Set;
 import java.util.UUID;
 import com.quickcash.entity.NotificationType;
+import org.springframework.transaction.annotation.Isolation;
 
 
 @Service
@@ -56,11 +57,11 @@ public class LoanService {
     // APPLY FOR A LOAN
     // =====================================================
 
-    @Transactional
+    @Transactional(isolation = Isolation.READ_COMMITTED)
     public LoanResponse applyForLoan(
             String email,
             LoanApplicationRequest request
-    ) {
+    )  {
 
         User user = userRepository
                 .findByEmail(email)
@@ -72,7 +73,7 @@ public class LoanService {
                 );
 
         Borrower borrower = borrowerRepository
-                .findByUserUserId(user.getUserId())
+                .findByUserIdForUpdate(user.getUserId())
                 .orElseThrow(() ->
                         new ResponseStatusException(
                                 HttpStatus.NOT_FOUND,
@@ -231,7 +232,7 @@ public class LoanService {
     ) {
 
         Loan loan = loanRepository
-                .findById(loanId)
+                .findByIdForUpdate(loanId)
                 .orElseThrow(() ->
                         new ResponseStatusException(
                                 HttpStatus.NOT_FOUND,
@@ -389,7 +390,7 @@ public class LoanService {
     ) {
 
         Loan loan = loanRepository
-                .findById(loanId)
+                .findByIdForUpdate(loanId)
                 .orElseThrow(() ->
                         new ResponseStatusException(
                                 HttpStatus.NOT_FOUND,
