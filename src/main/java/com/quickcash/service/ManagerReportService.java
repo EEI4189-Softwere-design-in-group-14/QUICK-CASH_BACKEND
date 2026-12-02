@@ -2,13 +2,11 @@ package com.quickcash.service;
 
 import com.quickcash.dto.BorrowerResponse;
 import com.quickcash.dto.LoanResponse;
+import com.quickcash.dto.ManagerLoanResponse;
 import com.quickcash.dto.PaymentResponse;
 
-import com.quickcash.entity.Borrower;
 import com.quickcash.entity.Guarantor;
-import com.quickcash.entity.Loan;
 import com.quickcash.entity.LoanStatus;
-import com.quickcash.entity.Payment;
 
 import com.quickcash.repository.BorrowerRepository;
 import com.quickcash.repository.GuarantorRepository;
@@ -48,7 +46,7 @@ public class ManagerReportService {
         return loanRepository
                 .findByStatus(LoanStatus.ACTIVE)
                 .stream()
-                .map(loan -> {
+                .<LoanResponse>map(loan -> {
 
                     Guarantor guarantor =
                             guarantorRepository
@@ -57,7 +55,7 @@ public class ManagerReportService {
                                     )
                                     .orElse(null);
 
-                    return new LoanResponse(
+                    return new ManagerLoanResponse(
                             loan,
                             guarantor
                     );
@@ -99,6 +97,7 @@ public class ManagerReportService {
     ) {
 
         if (from.isAfter(to)) {
+
             throw new IllegalArgumentException(
                     "'from' date cannot be after 'to' date"
             );
