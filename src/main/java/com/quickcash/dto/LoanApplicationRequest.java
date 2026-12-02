@@ -1,6 +1,7 @@
 package com.quickcash.dto;
 
 import jakarta.validation.constraints.DecimalMin;
+import jakarta.validation.constraints.Digits;
 import jakarta.validation.constraints.Min;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
@@ -15,6 +16,11 @@ public class LoanApplicationRequest {
             value = "1.00",
             message = "Requested amount must be greater than zero"
     )
+    @Digits(
+            integer = 10,
+            fraction = 2,
+            message = "Requested amount has invalid decimal precision"
+    )
     private BigDecimal requestedAmount;
 
     @NotBlank(message = "Loan purpose is required")
@@ -27,8 +33,9 @@ public class LoanApplicationRequest {
     )
     private Integer repaymentMonths;
 
-
-    // Guarantor Details
+    // =============================================
+    // GUARANTOR DETAILS
+    // =============================================
 
     @NotBlank(message = "Guarantor full name is required")
     private String guarantorFullName;
@@ -52,9 +59,16 @@ public class LoanApplicationRequest {
 
     private String guarantorOccupation;
 
+    // =============================================
+    // CONSTRUCTOR
+    // =============================================
 
     public LoanApplicationRequest() {
     }
+
+    // =============================================
+    // GETTERS AND SETTERS
+    // =============================================
 
     public BigDecimal getRequestedAmount() {
         return requestedAmount;
@@ -112,8 +126,7 @@ public class LoanApplicationRequest {
     public void setGuarantorPhone(
             String guarantorPhone
     ) {
-        this.guarantorPhone =
-                guarantorPhone;
+        this.guarantorPhone = guarantorPhone;
     }
 
     public String getGuarantorAddress() {

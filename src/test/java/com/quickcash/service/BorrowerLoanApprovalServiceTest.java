@@ -635,4 +635,229 @@ class BorrowerLoanApprovalServiceTest {
 
         return request;
     }
+    @Test
+    void fractionalRequestedAmountIsRejected() {
+
+        borrower.setStatus(BorrowerStatus.APPROVED);
+        borrowerUser.setStatus(UserStatus.ACTIVE);
+
+        when(userRepository.findByEmail(BORROWER_EMAIL))
+                .thenReturn(Optional.of(borrowerUser));
+
+        when(borrowerRepository.findByUserIdForUpdate(
+                USER_ID
+        )).thenReturn(Optional.of(borrower));
+
+        LoanApplicationRequest request =
+                new LoanApplicationRequest();
+
+        request.setRequestedAmount(
+                new BigDecimal("10000.123")
+        );
+
+        ResponseStatusException exception = assertThrows(
+                ResponseStatusException.class,
+                () -> loanService.applyForLoan(
+                        BORROWER_EMAIL,
+                        request
+                )
+        );
+
+        assertEquals(
+                HttpStatus.BAD_REQUEST,
+                exception.getStatusCode()
+        );
+
+        verify(loanRepository, never()).save(any());
+        verify(guarantorRepository, never()).save(any());
+    }
+
+    @Test
+    void fractionalApprovedAmountIsRejected() {
+
+        preparePendingLoan();
+
+        LoanApprovalRequest request =
+                createApprovalRequest();
+
+        request.setApprovedAmount(
+                new BigDecimal("8000.123")
+        );
+
+        assertInvalidApproval(request);
+    }
+
+    @Test
+    void fractionalInterestRateIsRejected() {
+
+        preparePendingLoan();
+
+        LoanApprovalRequest request =
+                createApprovalRequest();
+
+        request.setInterestRate(
+                new BigDecimal("5.123")
+        );
+
+        assertInvalidApproval(request);
+    }
+
+    @Test
+    void interestRateExceedingDatabaseLimitIsRejected() {
+
+        preparePendingLoan();
+
+        LoanApprovalRequest request =
+                createApprovalRequest();
+
+        request.setInterestRate(
+                new BigDecimal("1000.00")
+        );
+
+        assertInvalidApproval(request);
+    }
+
+    @Test
+    void fractionalTotalRepaymentIsRejected() {
+
+        preparePendingLoan();
+
+        LoanApprovalRequest request =
+                createApprovalRequest();
+
+        request.setRepaymentPlanType(
+                "DAILY_FIXED_TOTAL"
+        );
+
+        request.setTotalRepaymentAmount(
+                new BigDecimal("9600.123")
+        );
+
+        request.setRepaymentDays(90);
+
+        assertInvalidApproval(request);
+    }
+
+    @Test
+    void calculatedInterestRateOverflowIsRejected() {
+
+        preparePendingLoan();
+
+        LoanApprovalRequest request =
+                createApprovalRequest();
+
+        request.setApprovedAmount(
+                new BigDecimal("100.00")
+        );
+
+        request.setRepaymentPlanType(
+                "DAILY_FIXED_TOTAL"
+        );
+
+        request.setTotalRepaymentAmount(
+                new BigDecimal("1100.00")
+        );
+
+        request.setRepaymentDays(30);
+
+        assertInvalidApproval(request);
+    }
+
+    @Test
+    void validDailyLoanCalculatesInterestCorrectly() {
+
+        preparePendingLoan();
+
+        LoanApprovalRequest request =
+                createApprovalRequest();
+
+        request.setRepaymentPlanType(
+                "DAILY_FIXED_TOTAL"
+        );
+
+        request.setTotalRepaymentAmount(
+                new BigDecimal("9600.00")
+        );
+
+        request.setRepaymentDays(90);
+
+        LoanResponse response = loanService.approveLoan(
+                LOAN_ID,
+                MANAGER_EMAIL,
+                request
+        );
+
+        assertEquals("APPROVED", response.getStatus());
+
+        assertEquals(
+                new BigDecimal("8000.00"),
+                loan.getApprovedAmount()
+        );
+
+        assertEquals(
+                new BigDecimal("1600.00"),
+                loan.getInterestAmount()
+        );
+
+        assertEquals(
+                new BigDecimal("20.00"),
+                loan.getInterestRate()
+        );
+
+        assertEquals(
+                new BigDecimal("9600.00"),
+                loan.getTotalRepaymentAmount()
+        );
+
+        assertEquals(90, loan.getRepaymentDays());
+
+        verify(loanRepository).save(loan);
+    }
+
+    private void assertInvalidApproval(
+            LoanApprovalRequest request
+    ) {
+
+        ResponseStatusException exception = assertThrows(
+                ResponseStatusException.class,
+                () -> loanService.approveLoan(
+                        LOAN_ID,
+                        MANAGER_EMAIL,
+                        request
+                )
+        );
+
+        assertEquals(
+                HttpStatus.BAD_REQUEST,
+                exception.getStatusCode()
+        );
+
+        assertEquals(
+                LoanStatus.PENDING,
+                loan.getStatus()
+        );
+
+        verify(loanRepository, never()).save(any());
+
+        verifyNoInteractions(
+                auditService,
+                notificationService
+        );
+    }
+    @Test
+    void monthlyLoanWithZeroInstallmentsIsRejected() {
+
+        preparePendingLoan();
+
+        loan.setRepaymentMonths(101);
+
+        LoanApprovalRequest request =
+                createApprovalRequest();
+
+        request.setApprovedAmount(
+                new BigDecimal("1.00")
+        );
+
+        assertInvalidApproval(request);
+    }
 }

@@ -98,6 +98,33 @@ public class PaymentService {
             );
         }
 
+// Prevent database decimal overflow.
+        if (paymentAmount.compareTo(
+                new BigDecimal("9999999999.99")
+        ) > 0) {
+
+            throw new ResponseStatusException(
+                    HttpStatus.BAD_REQUEST,
+                    "Payment amount exceeds the supported maximum"
+            );
+        }
+
+// Prevent silent rounding of monetary values.
+        try {
+
+            paymentAmount = paymentAmount.setScale(
+                    2,
+                    java.math.RoundingMode.UNNECESSARY
+            );
+
+        } catch (ArithmeticException exception) {
+
+            throw new ResponseStatusException(
+                    HttpStatus.BAD_REQUEST,
+                    "Payment amount must have at most two decimal places"
+            );
+        }
+
         // Step 5: Secure duplicate transaction check.
         var existing = paymentRepository
                 .findByClientTransactionId(transactionId);

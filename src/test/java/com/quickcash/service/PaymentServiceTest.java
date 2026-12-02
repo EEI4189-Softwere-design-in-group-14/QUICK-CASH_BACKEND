@@ -391,4 +391,140 @@ class PaymentServiceTest {
                 annotation.isolation()
         );
     }
+
+    @Test
+    void fractionalCentPaymentIsRejected() {
+
+        User collector = collector(
+                5L,
+                UserStatus.ACTIVE
+        );
+
+        Loan loan = loan(2L, collector);
+
+        allowCollector(collector, loan);
+
+        ResponseStatusException exception = assertThrows(
+                ResponseStatusException.class,
+                () -> service.recordPayment(
+                        "collector@test.com",
+                        request(2L, "10.123", "TX-PRECISION"),
+                        PaymentSource.ONLINE
+                )
+        );
+
+        assertEquals(
+                HttpStatus.BAD_REQUEST,
+                exception.getStatusCode()
+        );
+
+        assertEquals(
+                new BigDecimal("100.00"),
+                loan.getOutstandingBalance()
+        );
+
+        verifyNoInteractions(
+                paymentRepository,
+                installmentAllocationService,
+                receiptService,
+                auditService,
+                notificationService,
+                smsOutboxService
+        );
+
+        verify(loanRepository, never()).save(any());
+    }
+
+    @Test
+    void paymentAmountExceedingDatabaseLimitIsRejected() {
+
+        User collector = collector(
+                5L,
+                UserStatus.ACTIVE
+        );
+
+        Loan loan = loan(2L, collector);
+
+        allowCollector(collector, loan);
+
+        ResponseStatusException exception = assertThrows(
+                ResponseStatusException.class,
+                () -> service.recordPayment(
+                        "collector@test.com",
+                        request(
+                                2L,
+                                "10000000000.00",
+                                "TX-OVERFLOW"
+                        ),
+                        PaymentSource.ONLINE
+                )
+        );
+
+        assertEquals(
+                HttpStatus.BAD_REQUEST,
+                exception.getStatusCode()
+        );
+
+        assertEquals(
+                new BigDecimal("100.00"),
+                loan.getOutstandingBalance()
+        );
+
+        verifyNoInteractions(paymentRepository);
+
+        verify(loanRepository, never()).save(any());
+    }
+
+    @Test
+    void smallestValidPaymentUpdatesBalanceCorrectly() {
+
+        User collector = collector(
+                5L,
+                UserStatus.ACTIVE
+        );
+
+        Loan loan = loan(2L, collector);
+
+        allowCollector(collector, loan);
+
+        when(
+                paymentRepository.findByClientTransactionId(
+                        "TX-ONE-CENT"
+                )
+        ).thenReturn(Optional.empty());
+
+        when(
+                paymentRepository.save(any(Payment.class))
+        ).thenAnswer(invocation -> {
+
+            Payment payment = invocation.getArgument(0);
+            payment.setPaymentId(52L);
+
+            return payment;
+        });
+
+        PaymentResponse response = service.recordPayment(
+                "collector@test.com",
+                request(2L, "0.01", "TX-ONE-CENT"),
+                PaymentSource.ONLINE
+        );
+
+        assertEquals(52L, response.getPaymentId());
+
+        assertEquals(
+                new BigDecimal("99.99"),
+                loan.getOutstandingBalance()
+        );
+
+        assertEquals(
+                LoanStatus.ACTIVE,
+                loan.getStatus()
+        );
+
+        verify(installmentAllocationService)
+                .allocatePayment(
+                        eq(loan),
+                        eq(new BigDecimal("0.01"))
+                );
+    }
 }
