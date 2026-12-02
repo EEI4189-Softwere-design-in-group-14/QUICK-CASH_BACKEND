@@ -73,6 +73,12 @@ public class InstallmentScheduleService {
                 2,
                 RoundingMode.DOWN
         );
+        if (monthlyPrincipal.signum() <= 0) {
+
+            throw new IllegalArgumentException(
+                    "Loan amount is too small for the selected repayment months"
+            );
+        }
 
         List<LoanInstallment> installments =
                 new ArrayList<>();

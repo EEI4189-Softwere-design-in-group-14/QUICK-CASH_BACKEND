@@ -1,6 +1,7 @@
 package com.quickcash.dto;
 
 import jakarta.validation.constraints.DecimalMin;
+import jakarta.validation.constraints.Digits;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
 
@@ -16,6 +17,11 @@ public class PaymentRequest {
     @DecimalMin(
             value = "0.01",
             message = "Payment amount must be greater than zero"
+    )
+    @Digits(
+            integer = 10,
+            fraction = 2,
+            message = "Payment amount must have at most 10 integer digits and 2 decimal places"
     )
     private BigDecimal amount;
 
@@ -56,8 +62,7 @@ public class PaymentRequest {
     public void setClientTransactionId(
             String clientTransactionId
     ) {
-        this.clientTransactionId =
-                clientTransactionId;
+        this.clientTransactionId = clientTransactionId;
     }
 
     public LocalDateTime getPaymentDate() {
