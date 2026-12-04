@@ -190,10 +190,8 @@ public class ManagerBorrowerQueryService {
 
         boolean unassigned =
                 borrower.getStatus() == BorrowerStatus.APPROVED
-                        && loans.stream().noneMatch(
-                        loan ->
-                                loan.assignedCollectorUserId()
-                                        != null
+                        && loans.stream().anyMatch(
+                        loan -> loan.assignedCollectorUserId() == null
                 );
 
         return new BorrowerSummary(
