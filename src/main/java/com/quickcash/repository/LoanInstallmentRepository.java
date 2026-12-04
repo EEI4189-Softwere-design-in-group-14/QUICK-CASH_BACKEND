@@ -29,7 +29,8 @@ public interface LoanInstallmentRepository
         JOIN FETCH l.borrower b
         JOIN FETCH b.user u
         WHERE i.dueDate BETWEEN :startDate AND :endDate
-          AND i.paidAmount < i.principalDue
+         AND i.paidAmount <
+                         (i.principalDue + COALESCE(i.interestDue, 0))
           AND l.status = :status
         ORDER BY i.dueDate ASC
         """)
@@ -47,7 +48,8 @@ public interface LoanInstallmentRepository
         JOIN FETCH l.borrower b
         JOIN FETCH b.user u
         WHERE i.dueDate < :today
-          AND i.paidAmount < i.principalDue
+          AND i.paidAmount <
+                           (i.principalDue + COALESCE(i.interestDue, 0))
           AND l.status = :status
         ORDER BY i.dueDate ASC
         """)
@@ -55,4 +57,44 @@ public interface LoanInstallmentRepository
             @Param("today") LocalDate today,
             @Param("status") LoanStatus status
     );
+
+
+    @Query("""
+    SELECT i
+    FROM LoanInstallment i
+    JOIN FETCH i.loan l
+    JOIN FETCH l.borrower b
+    JOIN FETCH b.user u
+    JOIN l.assignedCollector c
+    WHERE c.userId = :collectorId
+      AND l.status = :status
+      AND i.dueDate <= :asOfDate
+      AND i.paidAmount < (i.principalDue + COALESCE(i.interestDue, 0))
+    ORDER BY i.dueDate ASC, i.installmentNumber ASC
+    """)
+    List<LoanInstallment> findDueForCollector(
+            @Param("collectorId") Long collectorId,
+            @Param("status") LoanStatus status,
+            @Param("asOfDate") LocalDate asOfDate
+    );
+
+    @Query("""
+    SELECT i
+    FROM LoanInstallment i
+    JOIN FETCH i.loan l
+    JOIN FETCH l.borrower b
+    JOIN FETCH b.user u
+    LEFT JOIN FETCH l.assignedCollector c
+    WHERE l.status = :status
+      AND i.dueDate < :asOfDate
+      AND i.paidAmount <
+                        (i.principalDue + COALESCE(i.interestDue, 0))
+    ORDER BY i.dueDate ASC, i.installmentNumber ASC
+    """)
+    List<LoanInstallment> findManagerOverdueInstallments(
+            @Param("status") LoanStatus status,
+            @Param("asOfDate") LocalDate asOfDate
+    );
+
+
 }

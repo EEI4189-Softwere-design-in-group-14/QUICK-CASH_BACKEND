@@ -1,3 +1,4 @@
+
 package com.quickcash.service;
 
 import com.quickcash.dto.BorrowerResponse;
@@ -5,6 +6,7 @@ import com.quickcash.entity.Borrower;
 import com.quickcash.entity.BorrowerStatus;
 import com.quickcash.entity.User;
 import com.quickcash.entity.UserStatus;
+
 import com.quickcash.repository.BorrowerRepository;
 import com.quickcash.repository.UserRepository;
 
@@ -29,6 +31,8 @@ public class BorrowerService {
         this.userRepository = userRepository;
     }
 
+    // GET PENDING BORROWERS
+
     @Transactional(readOnly = true)
     public List<BorrowerResponse> getPendingBorrowers() {
 
@@ -39,11 +43,13 @@ public class BorrowerService {
                 .toList();
     }
 
+    // APPROVE BORROWER
+
     @Transactional
     public BorrowerResponse approveBorrower(Long borrowerId) {
 
         Borrower borrower = borrowerRepository
-                .findById(borrowerId)
+                .findByIdForUpdate(borrowerId)
                 .orElseThrow(() ->
                         new ResponseStatusException(
                                 HttpStatus.NOT_FOUND,
@@ -52,6 +58,7 @@ public class BorrowerService {
                 );
 
         if (borrower.getStatus() != BorrowerStatus.PENDING) {
+
             throw new ResponseStatusException(
                     HttpStatus.CONFLICT,
                     "Only pending borrowers can be approved"
@@ -61,19 +68,23 @@ public class BorrowerService {
         borrower.setStatus(BorrowerStatus.APPROVED);
 
         User user = borrower.getUser();
+
         user.setStatus(UserStatus.ACTIVE);
 
         userRepository.save(user);
+
         borrowerRepository.save(borrower);
 
         return new BorrowerResponse(borrower);
     }
 
+    // REJECT BORROWER
+
     @Transactional
     public BorrowerResponse rejectBorrower(Long borrowerId) {
 
         Borrower borrower = borrowerRepository
-                .findById(borrowerId)
+                .findByIdForUpdate(borrowerId)
                 .orElseThrow(() ->
                         new ResponseStatusException(
                                 HttpStatus.NOT_FOUND,
@@ -82,6 +93,7 @@ public class BorrowerService {
                 );
 
         if (borrower.getStatus() != BorrowerStatus.PENDING) {
+
             throw new ResponseStatusException(
                     HttpStatus.CONFLICT,
                     "Only pending borrowers can be rejected"
@@ -91,9 +103,11 @@ public class BorrowerService {
         borrower.setStatus(BorrowerStatus.REJECTED);
 
         User user = borrower.getUser();
+
         user.setStatus(UserStatus.REJECTED);
 
         userRepository.save(user);
+
         borrowerRepository.save(borrower);
 
         return new BorrowerResponse(borrower);
