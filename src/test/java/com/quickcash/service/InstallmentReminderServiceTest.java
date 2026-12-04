@@ -2,208 +2,159 @@
 package com.quickcash.service;
 
 import com.quickcash.entity.*;
-import com.quickcash.repository.InstallmentReminderLogRepository;
-import com.quickcash.repository.NotificationRepository;
-
-import jakarta.persistence.EntityManager;
-import jakarta.persistence.PersistenceContext;
+import com.quickcash.repository.*;
 
 import org.junit.jupiter.api.Test;
-import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.boot.test.context.SpringBootTest;
-import org.springframework.test.annotation.Rollback;
-import org.springframework.transaction.annotation.Transactional;
+import org.junit.jupiter.api.extension.ExtendWith;
+import org.mockito.InjectMocks;
+import org.mockito.Mock;
+import org.mockito.junit.jupiter.MockitoExtension;
+import org.springframework.test.util.ReflectionTestUtils;
 
 import java.math.BigDecimal;
 import java.time.LocalDate;
-import java.util.UUID;
-import java.util.concurrent.ThreadLocalRandom;
+import java.util.List;
 
 import static org.junit.jupiter.api.Assertions.*;
+import static org.mockito.ArgumentMatchers.*;
+import static org.mockito.Mockito.*;
 
-@SpringBootTest
-@Transactional
-@Rollback
+@ExtendWith(MockitoExtension.class)
 class InstallmentReminderServiceTest {
 
-    @Autowired
-    private InstallmentReminderService reminderService;
+    @Mock
+    private LoanInstallmentRepository installmentRepository;
 
-    @Autowired
+    @Mock
     private InstallmentReminderLogRepository reminderLogRepository;
 
-    @Autowired
-    private NotificationRepository notificationRepository;
+    @Mock
+    private NotificationService notificationService;
 
-    @PersistenceContext
-    private EntityManager entityManager;
+    @InjectMocks
+    private InstallmentReminderService service;
 
-    @Test
-    void testDueAndOverdueReminders() {
-
-        // STEP 1: Create test user.
-        String uniqueId = UUID.randomUUID()
-                .toString()
-                .replace("-", "")
-                .substring(0, 10);
-
+    private LoanInstallment createInstallment(
+            LocalDate dueDate,
+            String paidAmount
+    ) {
         User user = new User();
-        user.setFullName("Test Borrower");
-        user.setEmail("borrower-" + uniqueId + "@example.invalid");
-        user.setPhone(String.format(
-                "07%08d",
-                ThreadLocalRandom.current().nextInt(100_000_000)
-        ));
-        user.setPassword("test-only-unused-password");
-        user.setRole(Role.BORROWER);
-        user.setStatus(UserStatus.ACTIVE);
+        user.setUserId(50L);
 
-        entityManager.persist(user);
-
-        // STEP 2: Create approved borrower.
         Borrower borrower = new Borrower();
         borrower.setUser(user);
-        borrower.setBorrowerCode("BR-TEST-" + uniqueId);
-        borrower.setNic(String.format(
-                "%012d",
-                ThreadLocalRandom.current()
-                        .nextLong(1_000_000_000_000L)
-        ));
-        borrower.setAddress("Test Address");
-        borrower.setStatus(BorrowerStatus.APPROVED);
 
-        entityManager.persist(borrower);
-
-        // STEP 3: Create active loan.
         Loan loan = new Loan();
+        loan.setLoanCode("LN-TEST-REMINDER");
         loan.setBorrower(borrower);
-        loan.setLoanCode("LN-TEST-" + uniqueId);
-        loan.setRequestedAmount(new BigDecimal("10000.00"));
-        loan.setApprovedAmount(new BigDecimal("10000.00"));
-        loan.setOutstandingBalance(new BigDecimal("10000.00"));
-        loan.setInterestRate(new BigDecimal("10.00"));
-        loan.setPurpose("Reminder testing");
-        loan.setRepaymentMonths(10);
         loan.setStatus(LoanStatus.ACTIVE);
 
-        entityManager.persist(loan);
-
-        // STEP 4: Create unpaid installment.
         LoanInstallment installment = new LoanInstallment();
+        ReflectionTestUtils.setField(
+                installment, "installmentId", 101L
+        );
+
         installment.setLoan(loan);
         installment.setInstallmentNumber(1);
-        installment.setDueDate(LocalDate.of(2026, 11, 22));
-        installment.setPrincipalDue(new BigDecimal("1000.00"));
-        installment.setPaidAmount(BigDecimal.ZERO);
-
-        entityManager.persist(installment);
-        entityManager.flush();
-
-        Long installmentId = installment.getInstallmentId();
-        Long borrowerUserId = user.getUserId();
-
-        assertNotNull(installmentId);
-        assertNotNull(borrowerUserId);
-
-        // STEP 5: Check due reminder.
-        reminderService.processReminders(
-                LocalDate.of(2026, 11, 20)
+        installment.setDueDate(dueDate);
+        installment.setPrincipalDue(
+                new BigDecimal("100.00")
+        );
+        installment.setInterestDue(
+                new BigDecimal("20.00")
+        );
+        installment.setPaidAmount(
+                new BigDecimal(paidAmount)
         );
 
-        entityManager.flush();
+        return installment;
+    }
 
-        boolean dueReminderCreated =
-                reminderLogRepository
-                        .existsByInstallmentInstallmentIdAndReminderType(
-                                installmentId,
-                                NotificationType.PAYMENT_DUE_REMINDER
-                        );
+    @Test
+    void dueReminderIsSentOnlyOnce() {
 
-        assertTrue(
-                dueReminderCreated,
-                "Due reminder was not created"
+        LocalDate today = LocalDate.of(2026, 11, 20);
+        var installment =
+                createInstallment(today, "0.00");
+
+        when(installmentRepository.findUnpaidDueBetween(
+                today,
+                today.plusDays(3),
+                LoanStatus.ACTIVE
+        )).thenReturn(List.of(installment));
+
+        when(reminderLogRepository
+                .existsByInstallmentInstallmentIdAndReminderType(
+                        101L,
+                        NotificationType.PAYMENT_DUE_REMINDER
+                )).thenReturn(false, true);
+
+        service.processReminders(today);
+        service.processReminders(today);
+
+        verify(notificationService, times(1)).send(
+                eq(installment.getLoan().getBorrower().getUser()),
+                eq(NotificationType.PAYMENT_DUE_REMINDER),
+                anyString(),
+                contains("LKR 120.00")
         );
 
-        // STEP 6: Verify duplicate prevention.
-        reminderService.processReminders(
-                LocalDate.of(2026, 11, 20)
+        verify(reminderLogRepository, times(1))
+                .save(any(InstallmentReminderLog.class));
+    }
+
+    @Test
+    void overdueReminderIsSentOnlyOnce() {
+
+        LocalDate today = LocalDate.of(2026, 11, 20);
+        var installment = createInstallment(
+                today.minusDays(1), "20.00"
         );
 
-        entityManager.flush();
+        when(installmentRepository.findOverdueUnpaid(
+                today,
+                LoanStatus.ACTIVE
+        )).thenReturn(List.of(installment));
 
-        long dueCount = reminderLogRepository.findAll()
-                .stream()
-                .filter(log ->
-                        log.getInstallment()
-                                .getInstallmentId()
-                                .equals(installmentId)
-                                && log.getReminderType()
-                                == NotificationType.PAYMENT_DUE_REMINDER
-                )
-                .count();
+        when(reminderLogRepository
+                .existsByInstallmentInstallmentIdAndReminderType(
+                        101L,
+                        NotificationType.PAYMENT_OVERDUE
+                )).thenReturn(false, true);
 
-        assertEquals(
-                1L,
-                dueCount,
-                "Duplicate due reminder detected"
+        service.processReminders(today);
+        service.processReminders(today);
+
+        verify(notificationService, times(1)).send(
+                eq(installment.getLoan().getBorrower().getUser()),
+                eq(NotificationType.PAYMENT_OVERDUE),
+                anyString(),
+                contains("LKR 100.00")
         );
 
-        // STEP 7: Check overdue reminder.
-        reminderService.processReminders(
-                LocalDate.of(2026, 11, 24)
-        );
+        verify(reminderLogRepository, times(1))
+                .save(any(InstallmentReminderLog.class));
+    }
 
-        entityManager.flush();
+    @Test
+    void fullyPaidInstallmentDoesNotCreateReminder() {
 
-        boolean overdueReminderCreated =
-                reminderLogRepository
-                        .existsByInstallmentInstallmentIdAndReminderType(
-                                installmentId,
-                                NotificationType.PAYMENT_OVERDUE
-                        );
+        LocalDate today = LocalDate.of(2026, 11, 20);
 
-        assertTrue(
-                overdueReminderCreated,
-                "Overdue reminder was not created"
-        );
+        var installment =
+                createInstallment(today, "120.00");
 
-        // STEP 8: Verify borrower notifications.
-        var notifications =
-                notificationRepository
-                        .findByRecipient_UserIdOrderByCreatedAtDesc(
-                                borrowerUserId
-                        );
+        when(installmentRepository.findUnpaidDueBetween(
+                today,
+                today.plusDays(3),
+                LoanStatus.ACTIVE
+        )).thenReturn(List.of(installment));
 
-        assertTrue(
-                notifications.stream().anyMatch(
-                        n -> n.getType()
-                                == NotificationType.PAYMENT_DUE_REMINDER
-                ),
-                "Borrower due notification missing"
-        );
+        service.processReminders(today);
 
-        assertTrue(
-                notifications.stream().anyMatch(
-                        n -> n.getType()
-                                == NotificationType.PAYMENT_OVERDUE
-                ),
-                "Borrower overdue notification missing"
-        );
+        verifyNoInteractions(notificationService);
 
-        System.out.println(
-                "QUICKCASH REMINDER TEST PASSED"
-        );
-        System.out.println(
-                "Due reminder created successfully"
-        );
-        System.out.println(
-                "Duplicate reminder prevented"
-        );
-        System.out.println(
-                "Overdue reminder created successfully"
-        );
-        System.out.println(
-                "Borrower notifications verified"
-        );
+        verify(reminderLogRepository, never())
+                .save(any(InstallmentReminderLog.class));
     }
 }
