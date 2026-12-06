@@ -1,23 +1,20 @@
-
 package com.quickcash.config;
 
 import com.quickcash.security.JwtAuthenticationFilter;
+import jakarta.servlet.DispatcherType;
 
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
-
+import org.springframework.http.HttpMethod;
 import org.springframework.security.authentication.AuthenticationManager;
 import org.springframework.security.config.annotation.authentication.configuration.AuthenticationConfiguration;
 import org.springframework.security.config.annotation.method.configuration.EnableMethodSecurity;
 import org.springframework.security.config.annotation.web.builders.HttpSecurity;
 import org.springframework.security.config.http.SessionCreationPolicy;
-
 import org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder;
 import org.springframework.security.crypto.password.PasswordEncoder;
-
 import org.springframework.security.web.SecurityFilterChain;
 import org.springframework.security.web.authentication.UsernamePasswordAuthenticationFilter;
-import jakarta.servlet.DispatcherType;
 
 @Configuration
 @EnableMethodSecurity
@@ -49,7 +46,6 @@ public class SecurityConfig {
     ) throws Exception {
 
         http
-                // JWT-based stateless API
                 .csrf(csrf -> csrf.disable())
 
                 .sessionManagement(session ->
@@ -59,13 +55,21 @@ public class SecurityConfig {
                 )
 
                 .authorizeHttpRequests(auth -> auth
-                        // Allow Spring Boot to return error responses
-                        .dispatcherTypeMatchers(DispatcherType.ERROR).permitAll()
+
+                        .dispatcherTypeMatchers(
+                                DispatcherType.ERROR
+                        ).permitAll()
 
                         // Public login and registration
                         .requestMatchers(
                                 "/api/auth/register",
                                 "/api/auth/login"
+                        ).permitAll()
+
+                        // Public staff application submission
+                        .requestMatchers(
+                                HttpMethod.POST,
+                                "/api/auth/staff-applications"
                         ).permitAll()
 
                         // Owner only
@@ -84,7 +88,6 @@ public class SecurityConfig {
                         .anyRequest().authenticated()
                 )
 
-                // Validate JWT before username/password filter
                 .addFilterBefore(
                         jwtAuthenticationFilter,
                         UsernamePasswordAuthenticationFilter.class
