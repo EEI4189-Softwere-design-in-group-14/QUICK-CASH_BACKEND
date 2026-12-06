@@ -60,16 +60,13 @@ public class SecurityConfig {
                                 DispatcherType.ERROR
                         ).permitAll()
 
-                        // Public login and registration
-                        .requestMatchers(
-                                "/api/auth/register",
-                                "/api/auth/login"
-                        ).permitAll()
-
-                        // Public staff application submission
+                        // Public authentication endpoints
                         .requestMatchers(
                                 HttpMethod.POST,
-                                "/api/auth/staff-applications"
+                                "/api/auth/login",
+                                "/api/auth/register",
+                                "/api/auth/staff-applications",
+                                "/api/auth/staff-password-reset"
                         ).permitAll()
 
                         // Owner only

@@ -3,13 +3,20 @@ package com.quickcash.security;
 import io.jsonwebtoken.Claims;
 import io.jsonwebtoken.Jwts;
 import io.jsonwebtoken.security.Keys;
+
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.security.core.userdetails.UserDetails;
 import org.springframework.stereotype.Service;
 
 import javax.crypto.SecretKey;
+import javax.crypto.Mac;
+import javax.crypto.spec.SecretKeySpec;
+
 import java.nio.charset.StandardCharsets;
+import java.security.GeneralSecurityException;
+import java.security.MessageDigest;
 import java.util.Date;
+import java.util.HexFormat;
 
 @Service
 public class JwtService {
@@ -21,9 +28,41 @@ public class JwtService {
     private long jwtExpiration;
 
     private SecretKey getSigningKey() {
+
         return Keys.hmacShaKeyFor(
                 jwtSecret.getBytes(StandardCharsets.UTF_8)
         );
+    }
+
+    private String credentialFingerprint(UserDetails userDetails) {
+
+        try {
+
+            Mac mac = Mac.getInstance("HmacSHA256");
+
+            mac.init(
+                    new SecretKeySpec(
+                            jwtSecret.getBytes(StandardCharsets.UTF_8),
+                            "HmacSHA256"
+                    )
+            );
+
+            String value =
+                    "quickcash:credential:" +
+                            userDetails.getPassword();
+
+            return HexFormat.of().formatHex(
+                    mac.doFinal(
+                            value.getBytes(StandardCharsets.UTF_8)
+                    )
+            );
+
+        } catch (GeneralSecurityException exception) {
+
+            throw new IllegalStateException(
+                    "Cannot bind JWT to credentials"
+            );
+        }
     }
 
     public String generateToken(UserDetails userDetails) {
@@ -35,6 +74,10 @@ public class JwtService {
 
         return Jwts.builder()
                 .subject(userDetails.getUsername())
+                .claim(
+                        "credential",
+                        credentialFingerprint(userDetails)
+                )
                 .issuedAt(now)
                 .expiration(expiration)
                 .signWith(getSigningKey())
@@ -43,8 +86,7 @@ public class JwtService {
 
     public String extractUsername(String token) {
 
-        return extractAllClaims(token)
-                .getSubject();
+        return extractAllClaims(token).getSubject();
     }
 
     private Claims extractAllClaims(String token) {
@@ -61,17 +103,28 @@ public class JwtService {
             UserDetails userDetails
     ) {
 
-        String username = extractUsername(token);
+        Claims claims = extractAllClaims(token);
 
-        return username.equals(userDetails.getUsername())
-                && !isTokenExpired(token);
-    }
+        String boundCredential =
+                claims.get("credential", String.class);
 
-    private boolean isTokenExpired(String token) {
+        if (boundCredential == null) {
 
-        Date expiration =
-                extractAllClaims(token).getExpiration();
+            return false;
+        }
 
-        return expiration.before(new Date());
+        return claims.getSubject()
+                .equals(userDetails.getUsername())
+
+                && MessageDigest.isEqual(
+                boundCredential.getBytes(
+                        StandardCharsets.UTF_8
+                ),
+                credentialFingerprint(userDetails)
+                        .getBytes(StandardCharsets.UTF_8)
+        )
+
+                && claims.getExpiration()
+                .after(new Date());
     }
 }
