@@ -148,6 +148,15 @@ public class LoanService {
                 request.getRepaymentMonths()
         );
 
+        String preferred = request.getPreferredRepaymentPlanType();
+        if (preferred == null || preferred.isBlank()) preferred = "MONTHLY_PRINCIPAL_ONLY";
+        if (!"MONTHLY_PRINCIPAL_ONLY".equals(preferred) && !"DAILY_FIXED_TOTAL".equals(preferred))
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST,"Unsupported repayment preference");
+        loan.setPreferredRepaymentPlanType(preferred);
+        if("DAILY_FIXED_TOTAL".equals(preferred) && request.getPreferredRepaymentDays()==null)
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST,"Preferred repayment days are required for daily plan");
+        loan.setPreferredRepaymentDays("DAILY_FIXED_TOTAL".equals(preferred)?request.getPreferredRepaymentDays():null);
+        loan.setBorrowerTermsDecision("PENDING");
         loan.setStatus(LoanStatus.PENDING);
 
         Loan savedLoan =

@@ -23,6 +23,11 @@ public class LoanResponse {
     private BigDecimal interestRate;
     private BigDecimal outstandingBalance;
 
+    private String preferredRepaymentPlanType;
+    private String repaymentPlanType;
+    private Integer repaymentDays;
+    private BigDecimal totalRepaymentAmount;
+    private String borrowerTermsDecision;
     private String status;
 
     private LocalDateTime applicationDate;
@@ -74,6 +79,11 @@ public class LoanResponse {
 
         this.status =
                 loan.getStatus().name();
+        this.preferredRepaymentPlanType=loan.getPreferredRepaymentPlanType();
+        this.repaymentPlanType=loan.getRepaymentPlanType();
+        this.repaymentDays=loan.getRepaymentDays();
+        this.totalRepaymentAmount=loan.getTotalRepaymentAmount();
+        this.borrowerTermsDecision=loan.getBorrowerTermsDecision();
 
         this.applicationDate =
                 loan.getApplicationDate();
@@ -172,4 +182,10 @@ public class LoanResponse {
     public String getRejectionReason() {
         return rejectionReason;
     }
+
+    public String getPreferredRepaymentPlanType(){ return preferredRepaymentPlanType; }
+    public String getRepaymentPlanType(){ return repaymentPlanType; }
+    public Integer getRepaymentDays(){ return repaymentDays; }
+    public BigDecimal getTotalRepaymentAmount(){ return totalRepaymentAmount; }
+    public String getBorrowerTermsDecision(){ return borrowerTermsDecision; }
 }
