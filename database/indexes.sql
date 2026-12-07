@@ -61,4 +61,9 @@ CALL qc_create_index_if_missing('notifications', 'idx_notifications_recipient_re
 CALL qc_create_index_if_missing('sms_notifications', 'idx_sms_status_created', 'status, created_at');
 CALL qc_create_index_if_missing('sms_notifications', 'idx_sms_status_processing_started', 'status, processing_started_at');
 
+-- complaints & staff applications: owner review queues
+CALL qc_create_index_if_missing('borrower_complaints', 'idx_borrower_complaints_status', 'status, created_at');
+CALL qc_create_index_if_missing('staff_applications', 'idx_staff_applications_status', 'status, submitted_at');
+CALL qc_create_index_if_missing('staff_complaints', 'idx_staff_complaints_staff_status', 'staff_user_id, status');
+
 DROP PROCEDURE IF EXISTS qc_create_index_if_missing;
