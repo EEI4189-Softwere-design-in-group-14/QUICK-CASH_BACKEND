@@ -1,9 +1,13 @@
 package com.quickcash.security;
 
+import com.quickcash.entity.User;
+import com.quickcash.repository.UserRepository;
+
 import io.jsonwebtoken.Claims;
 import io.jsonwebtoken.Jwts;
 import io.jsonwebtoken.security.Keys;
 
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.security.core.userdetails.UserDetails;
 import org.springframework.stereotype.Service;
@@ -27,6 +31,9 @@ public class JwtService {
     @Value("${jwt.expiration}")
     private long jwtExpiration;
 
+    @Autowired(required = false)
+    private UserRepository userRepository;
+
     private SecretKey getSigningKey() {
 
         return Keys.hmacShaKeyFor(
@@ -34,7 +41,10 @@ public class JwtService {
         );
     }
 
-    private String credentialFingerprint(UserDetails userDetails) {
+    // Owner staff password reset protection
+    private String credentialFingerprint(
+            UserDetails userDetails
+    ) {
 
         try {
 
@@ -78,6 +88,10 @@ public class JwtService {
                         "credential",
                         credentialFingerprint(userDetails)
                 )
+                .claim(
+                        "borrowerAuthVersion",
+                        borrowerVersion(userDetails)
+                )
                 .issuedAt(now)
                 .expiration(expiration)
                 .signWith(getSigningKey())
@@ -109,7 +123,6 @@ public class JwtService {
                 claims.get("credential", String.class);
 
         if (boundCredential == null) {
-
             return false;
         }
 
@@ -124,7 +137,58 @@ public class JwtService {
                         .getBytes(StandardCharsets.UTF_8)
         )
 
-                && claims.getExpiration()
-                .after(new Date());
+                && claims.getExpiration().after(new Date())
+
+                && borrowerVersionMatches(
+                claims,
+                userDetails
+        );
+    }
+
+    // Borrower authentication version protection
+    private boolean borrowerRole(UserDetails details) {
+
+        return details.getAuthorities()
+                .stream()
+                .anyMatch(authority ->
+                        "ROLE_BORROWER".equals(
+                                authority.getAuthority()
+                        )
+                );
+    }
+
+    private int borrowerVersion(UserDetails details) {
+
+        if (!borrowerRole(details)) {
+            return 0;
+        }
+
+        // Supports isolated unit tests
+        if (userRepository == null) {
+            return 0;
+        }
+
+        return userRepository
+                .findByEmail(details.getUsername())
+                .map(User::getAuthVersion)
+                .orElse(-1);
+    }
+
+    private boolean borrowerVersionMatches(
+            Claims claims,
+            UserDetails details
+    ) {
+
+        if (!borrowerRole(details)) {
+            return true;
+        }
+
+        Integer issuedVersion = claims.get(
+                "borrowerAuthVersion",
+                Integer.class
+        );
+
+        return (issuedVersion == null ? 0 : issuedVersion)
+                == borrowerVersion(details);
     }
 }
