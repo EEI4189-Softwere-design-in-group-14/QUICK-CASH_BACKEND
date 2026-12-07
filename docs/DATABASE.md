@@ -6,9 +6,9 @@ The QuickCash backend uses **MySQL 8.0+** (`InnoDB`, `utf8mb4_unicode_ci`) with 
 
 - **Primary Database**: `quickcash_db`
 - **Integration Test Database**: `quickcash_test_db`
-- **Total Core Tables**: `14`
+- **Total Core Tables**: `20`
 - **SQL Scripts Location**: [database/](../database/)
-  - [schema.sql](../database/schema.sql) — Full DDL for all 14 tables, constraints, and entity-level indexes
+  - [schema.sql](../database/schema.sql) — Full DDL for all 20 tables, constraints, and entity-level indexes
   - [indexes.sql](../database/indexes.sql) — Idempotent query-optimized performance indexes
   - [seed_data.sql](../database/seed_data.sql) — Sample development/demo dataset
   - [views_and_reports.sql](../database/views_and_reports.sql) — Operational reporting views
@@ -21,6 +21,8 @@ The QuickCash backend uses **MySQL 8.0+** (`InnoDB`, `utf8mb4_unicode_ci`) with 
 ```mermaid
 erDiagram
     users ||--o| borrowers : "has profile"
+    users ||--o| borrower_notification_preferences : "configures"
+    users ||--o{ borrower_complaints : "files"
     users ||--o{ loans : "reviews (reviewed_by)"
     users ||--o{ loans : "collects (assigned_collector_id)"
     users ||--o{ disbursements : "confirms (confirmed_by)"
@@ -30,6 +32,7 @@ erDiagram
     users ||--o{ notifications : "receives (recipient_user_id)"
 
     borrowers ||--o{ loans : "applies for"
+    borrower_complaints ||--o{ borrower_complaint_evidence : "attaches"
 
     loans ||--o| guarantors : "secured by"
     loans ||--o{ loan_installments : "scheduled into"
@@ -157,6 +160,48 @@ erDiagram
         varchar reminder_type
         datetime sent_at
     }
+
+    borrower_complaints {
+        bigint complaint_id PK
+        bigint user_id FK
+        varchar category
+        varchar status
+    }
+
+    borrower_complaint_evidence {
+        bigint evidence_id PK
+        bigint complaint_id FK
+        varchar file_name
+        longblob data
+    }
+
+    borrower_notification_preferences {
+        bigint id PK
+        bigint user_id FK
+        boolean loan_updates
+        boolean sms_alerts
+    }
+
+    staff_applications {
+        bigint id PK
+        varchar email UK
+        varchar nic UK
+        varchar requested_role
+        varchar status
+    }
+
+    staff_complaints {
+        bigint id PK
+        bigint staff_user_id
+        bigint complainant_user_id
+        varchar status
+    }
+
+    staff_password_resets {
+        bigint user_id PK
+        varchar token_hash UK
+        datetime expires_at
+    }
 ```
 
 ---
@@ -175,6 +220,7 @@ Stores system accounts across all four roles (`BORROWER`, `COLLECTOR`, `MANAGER`
 | `password` | `VARCHAR(255)` | NO | — | BCrypt password hash |
 | `role` | `VARCHAR(30)` | NO | `CHECK` | `Role` enum |
 | `status` | `VARCHAR(30)` | NO | `DEFAULT 'PENDING'` | `UserStatus` enum |
+| `auth_version` | `INT` | YES | `DEFAULT 0` | JWT invalidation counter (`NULL` = `0`) |
 | `created_at` | `DATETIME(6)` | NO | — | Immutable creation timestamp |
 | `updated_at` | `DATETIME(6)` | YES | — | Last update timestamp |
 
@@ -220,6 +266,15 @@ Tracks loan applications, approvals, collector assignments, repayment terms, and
 | `total_repayment_amount` | `DECIMAL(12,2)` | YES | — | Principal + total interest |
 | `interest_amount` | `DECIMAL(12,2)` | YES | — | Total calculated interest |
 | `repayment_days` | `INT` | YES | — | Number of daily installments (if daily plan) |
+| `preferred_repayment_plan_type` | `VARCHAR(30)` | YES | — | Borrower requested repayment preference |
+| `preferred_repayment_days` | `INT` | YES | — | Borrower requested daily term |
+| `borrower_terms_decision` | `VARCHAR(20)` | YES | — | Borrower terms decision |
+| `terms_accepted_hash` | `VARCHAR(64)` | YES | — | SHA-256 acceptance hash |
+| `terms_accepted_at` | `DATETIME(6)` | YES | — | Terms accepted timestamp |
+| `terms_declined_at` | `DATETIME(6)` | YES | — | Terms declined timestamp |
+| `terms_decline_reason` | `VARCHAR(500)` | YES | — | Reason for declining terms |
+| `cancellation_reason` | `VARCHAR(500)` | YES | — | Borrower cancellation reason |
+| `cancelled_at` | `DATETIME(6)` | YES | — | Cancellation timestamp |
 
 ### 3.4 `guarantors`
 Stores the guarantor (`1:1` per loan) for loan applications.
@@ -375,6 +430,90 @@ Deduplication log preventing duplicate due/overdue reminders (`uk_installment_re
 | `reminder_type` | `VARCHAR(50)` | NO | `UNIQUE(installment_id, reminder_type)` | `NotificationType` enum |
 | `sent_at` | `DATETIME(6)` | NO | — | Timestamp (`Asia/Colombo`) |
 
+### 3.15 `borrower_complaints`
+Borrower support complaints filed against loans/collections (`idx_borrower_complaints_user`).
+
+| Column | Type | Null | Key / Constraint | Notes |
+| --- | --- | --- | --- | --- |
+| `complaint_id` | `BIGINT` | NO | `PK`, `AUTO_INCREMENT` | Primary identifier |
+| `user_id` | `BIGINT` | NO | `FK -> users(user_id)` | Filing borrower user |
+| `category` | `VARCHAR(40)` | NO | — | Complaint category |
+| `subject` | `VARCHAR(150)` | NO | — | Complaint subject |
+| `description` | `VARCHAR(5000)` | NO | — | Complaint description |
+| `status` | `VARCHAR(25)` | NO | `DEFAULT 'OPEN'` | Complaint workflow status |
+| `owner_response` | `VARCHAR(5000)` | YES | — | Owner/admin response |
+| `created_at` | `DATETIME(6)` | NO | — | Creation timestamp |
+
+### 3.16 `borrower_complaint_evidence`
+Binary file attachments linked to `borrower_complaints`.
+
+| Column | Type | Null | Key / Constraint | Notes |
+| --- | --- | --- | --- | --- |
+| `evidence_id` | `BIGINT` | NO | `PK`, `AUTO_INCREMENT` | Primary identifier |
+| `complaint_id` | `BIGINT` | NO | `FK -> borrower_complaints(complaint_id)` | Parent complaint |
+| `file_name` | `VARCHAR(180)` | NO | — | Uploaded file name |
+| `content_type` | `VARCHAR(40)` | NO | — | MIME type |
+| `size` | `BIGINT` | NO | `CHECK >= 0` | File size in bytes |
+| `data` | `LONGBLOB` | NO | — | Binary attachment bytes |
+
+### 3.17 `borrower_notification_preferences`
+Per-borrower notification opt-in/opt-out settings (`1:1` with `users`).
+
+| Column | Type | Null | Key / Constraint | Notes |
+| --- | --- | --- | --- | --- |
+| `id` | `BIGINT` | NO | `PK`, `AUTO_INCREMENT` | Primary identifier |
+| `user_id` | `BIGINT` | NO | `UNIQUE`, `FK -> users(user_id)` | Borrower user |
+| `loan_updates` | `BOOLEAN` | NO | `DEFAULT TRUE` | Loan status alerts |
+| `payment_reminders` | `BOOLEAN` | NO | `DEFAULT TRUE` | Due reminder alerts |
+| `payment_notifications` | `BOOLEAN` | NO | `DEFAULT TRUE` | Payment receipt alerts |
+| `sms_alerts` | `BOOLEAN` | NO | `DEFAULT FALSE` | SMS alert opt-in |
+| `updated_at` | `DATETIME(6)` | YES | — | Last preference update |
+
+### 3.18 `staff_applications`
+Manager and collector onboarding applications reviewed by the owner.
+
+| Column | Type | Null | Key / Constraint | Notes |
+| --- | --- | --- | --- | --- |
+| `id` | `BIGINT` | NO | `PK`, `AUTO_INCREMENT` | Primary identifier |
+| `full_name` | `VARCHAR(100)` | NO | — | Applicant full name |
+| `email` | `VARCHAR(255)` | NO | `UNIQUE` | Applicant email |
+| `phone` | `VARCHAR(15)` | NO | `UNIQUE` | Applicant phone |
+| `nic` | `VARCHAR(12)` | NO | `UNIQUE` | Applicant NIC |
+| `requested_role` | `VARCHAR(30)` | NO | `CHECK` | `Role` enum |
+| `password_hash` | `VARCHAR(100)` | YES | — | Pre-hashed password |
+| `status` | `VARCHAR(30)` | NO | `DEFAULT 'PENDING'` | `StaffApplication.Status` |
+| `submitted_at` | `DATETIME(6)` | NO | — | Submission instant |
+| `reviewed_at` | `DATETIME(6)` | YES | — | Review instant |
+| `reviewer_id` | `BIGINT` | YES | — | Reviewing owner ID |
+| `reason` | `VARCHAR(500)` | YES | — | Rejection/review reason |
+| `approved_user_id` | `BIGINT` | YES | — | Created `users.user_id` |
+
+### 3.19 `staff_complaints`
+Complaints raised against staff members and reviewed by the owner.
+
+| Column | Type | Null | Key / Constraint | Notes |
+| --- | --- | --- | --- | --- |
+| `id` | `BIGINT` | NO | `PK`, `AUTO_INCREMENT` | Primary identifier |
+| `staff_user_id` | `BIGINT` | NO | — | Reported staff user ID |
+| `complainant_user_id` | `BIGINT` | NO | — | Reporting user ID |
+| `category` | `VARCHAR(100)` | NO | — | Complaint category |
+| `description` | `VARCHAR(2000)` | NO | — | Complaint details |
+| `evidence_reference` | `VARCHAR(500)` | YES | — | Optional reference |
+| `status` | `VARCHAR(30)` | NO | `DEFAULT 'OPEN'` | `StaffComplaint.Status` |
+| `created_at` | `DATETIME(6)` | NO | — | Creation instant |
+| `reviewed_at` | `DATETIME(6)` | YES | — | Review instant |
+| `reviewer_id` | `BIGINT` | YES | — | Reviewing owner ID |
+| `review_notes` | `VARCHAR(1000)` | YES | — | Resolution notes |
+
+### 3.20 `staff_password_resets`
+One-time hashed reset tokens issued for staff password resets.
+
+| Column | Type | Null | Key / Constraint | Notes |
+| --- | --- | --- | --- | --- |
+| `user_id` | `BIGINT` | NO | `PK` | Target staff `users.user_id` |
+| `token_hash` | `VARCHAR(64)` | NO | `UNIQUE` | SHA-256 token hash |
+| `expires_at` | `DATETIME(6)` | NO | — | Token expiration instant |
+
 ---
 
 ## 4. Enumerated Values
@@ -388,9 +527,11 @@ Deduplication log preventing duplicate due/overdue reminders (`uk_installment_re
 - **`PaymentSource`**: `ONLINE`, `OFFLINE_SYNC`
 - **`ReconciliationStatus`**: `MATCHED`, `MISMATCH`
 - **`FollowUpOutcome`**: `CONTACTED`, `PROMISED_TO_PAY`, `NO_ANSWER`, `NOT_HOME`, `OTHER`
-- **`AuditAction`**: `BORROWER_APPROVED`, `BORROWER_REJECTED`, `LOAN_APPLICATION_CREATED`, `LOAN_APPROVED`, `LOAN_REJECTED`, `DISBURSEMENT_COMPLETED`, `PAYMENT_RECORDED`, `RECONCILIATION_CREATED`, `MANAGER_CREATED`, `MANAGER_ACTIVATED`, `MANAGER_DEACTIVATED`, `COLLECTOR_ASSIGNED`, `COLLECTOR_REASSIGNED`, `FOLLOW_UP_RECORDED`
+- **`AuditAction`**: `BORROWER_APPROVED`, `BORROWER_REJECTED`, `LOAN_APPLICATION_CREATED`, `LOAN_APPROVED`, `LOAN_REJECTED`, `DISBURSEMENT_COMPLETED`, `PAYMENT_RECORDED`, `RECONCILIATION_CREATED`, `MANAGER_CREATED`, `MANAGER_ACTIVATED`, `MANAGER_DEACTIVATED`, `COLLECTOR_ASSIGNED`, `COLLECTOR_REASSIGNED`, `FOLLOW_UP_RECORDED`, `COLLECTOR_CREATED`, `COLLECTOR_ACTIVATED`, `COLLECTOR_DEACTIVATED`, `STAFF_APPLICATION_APPROVED`, `STAFF_APPLICATION_REJECTED`, `STAFF_COMPLAINT_CREATED`, `STAFF_COMPLAINT_REVIEWED`, `STAFF_RESET_INVITED`, `STAFF_PASSWORD_RESET`, `BORROWER_TERMS_ACCEPTED`, `BORROWER_TERMS_DECLINED`, `BORROWER_LOAN_CANCELLED`, `BORROWER_PROFILE_UPDATED`, `BORROWER_PASSWORD_CHANGED`, `BORROWER_NOTIFICATION_PREFERENCES_UPDATED`, `BORROWER_COMPLAINT_CREATED`, `BORROWER_COMPLAINT_EVIDENCE_ADDED`
 - **`NotificationType`**: `LOAN_APPLICATION_SUBMITTED`, `LOAN_APPROVED`, `LOAN_REJECTED`, `PAYMENT_RECEIVED`, `PAYMENT_DUE_REMINDER`, `PAYMENT_OVERDUE`
 - **`SmsNotificationStatus`**: `PENDING`, `PROCESSING`, `SENT`, `FAILED`
+- **`StaffApplication.Status`**: `PENDING`, `APPROVED`, `REJECTED`
+- **`StaffComplaint.Status`**: `OPEN`, `INVESTIGATING`, `RESOLVED`, `DISMISSED`
 
 ---
 
