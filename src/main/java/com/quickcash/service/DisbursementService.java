@@ -84,6 +84,8 @@ public class DisbursementService {
             );
         }
 
+        BorrowerTermsGuard.requireAcceptedForDisbursement(loan);
+
         if (loan.getApprovedAmount() == null) {
 
             throw new ResponseStatusException(
@@ -264,6 +266,8 @@ public class DisbursementService {
                     "Only approved loans can be disbursed"
             );
         }
+
+        BorrowerTermsGuard.requireAcceptedForDisbursement(loan);
 
         // Reject expired OTPs.
         if (disbursement.getOtpExpiresAt() == null

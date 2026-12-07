@@ -32,6 +32,13 @@ public class LoanApplicationRequest {
             message = "Repayment period must be at least 1 month"
     )
     private Integer repaymentMonths;
+    // Optional for older clients: server defaults to monthly if absent.
+    @Pattern(regexp="MONTHLY_PRINCIPAL_ONLY|DAILY_FIXED_TOTAL")
+    private String preferredRepaymentPlanType;
+    @jakarta.validation.constraints.Min(1)
+    @jakarta.validation.constraints.Max(3650)
+    private Integer preferredRepaymentDays;
+
 
     // =============================================
     // GUARANTOR DETAILS
@@ -150,4 +157,9 @@ public class LoanApplicationRequest {
         this.guarantorOccupation =
                 guarantorOccupation;
     }
+
+    public String getPreferredRepaymentPlanType(){ return preferredRepaymentPlanType; }
+    public void setPreferredRepaymentPlanType(String v){ preferredRepaymentPlanType=v; }
+    public Integer getPreferredRepaymentDays(){ return preferredRepaymentDays; }
+    public void setPreferredRepaymentDays(Integer v){ preferredRepaymentDays=v; }
 }

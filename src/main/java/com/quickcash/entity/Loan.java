@@ -96,6 +96,23 @@ public class Loan {
     private Integer repaymentDays;
 
 
+    // Requested preference is independent of the manager's approved repaymentPlanType.
+    @Column(name="preferred_repayment_plan_type",length=30)
+    private String preferredRepaymentPlanType;
+    @Column(name="preferred_repayment_days")
+    private Integer preferredRepaymentDays;
+
+    @Column(name="borrower_terms_decision",length=20)
+    private String borrowerTermsDecision;
+    @Column(name="terms_accepted_hash",length=64)
+    private String termsAcceptedHash;
+    private LocalDateTime termsAcceptedAt;
+    private LocalDateTime termsDeclinedAt;
+    @Column(length=500)
+    private String termsDeclineReason;
+    @Column(length=500)
+    private String cancellationReason;
+    private LocalDateTime cancelledAt;
     public Loan() {
     }
 
@@ -252,4 +269,23 @@ public class Loan {
     }
 
 
+
+    public String getPreferredRepaymentPlanType(){ return preferredRepaymentPlanType; }
+    public void setPreferredRepaymentPlanType(String v){ preferredRepaymentPlanType=v; }
+    public Integer getPreferredRepaymentDays(){ return preferredRepaymentDays; }
+    public void setPreferredRepaymentDays(Integer v){ preferredRepaymentDays=v; }
+    public String getBorrowerTermsDecision(){ return borrowerTermsDecision; }
+    public void setBorrowerTermsDecision(String v){ borrowerTermsDecision=v; }
+    public String getTermsAcceptedHash(){ return termsAcceptedHash; }
+    public void setTermsAcceptedHash(String v){ termsAcceptedHash=v; }
+    public LocalDateTime getTermsAcceptedAt(){ return termsAcceptedAt; }
+    public void setTermsAcceptedAt(LocalDateTime v){ termsAcceptedAt=v; }
+    public LocalDateTime getTermsDeclinedAt(){ return termsDeclinedAt; }
+    public void setTermsDeclinedAt(LocalDateTime v){ termsDeclinedAt=v; }
+    public String getTermsDeclineReason(){ return termsDeclineReason; }
+    public void setTermsDeclineReason(String v){ termsDeclineReason=v; }
+    public String getCancellationReason(){ return cancellationReason; }
+    public void setCancellationReason(String v){ cancellationReason=v; }
+    public LocalDateTime getCancelledAt(){ return cancelledAt; }
+    public void setCancelledAt(LocalDateTime v){ cancelledAt=v; }
 }

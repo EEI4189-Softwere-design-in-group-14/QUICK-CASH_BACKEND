@@ -47,6 +47,9 @@ public class User {
         updatedAt = LocalDateTime.now();
     }
 
+    // Nullable for safe schema update on existing users (NULL behaves as version 0).
+    @Column(name="auth_version")
+    private Integer authVersion = 0;
     public User() {
     }
 
@@ -112,5 +115,11 @@ public class User {
 
     public LocalDateTime getUpdatedAt() {
         return updatedAt;
+    }
+
+    public int getAuthVersion(){ return authVersion == null ? 0 : authVersion; }
+    public void setAuthVersion(int value){
+        if(value<0) throw new IllegalArgumentException("Invalid authentication version");
+        authVersion=value;
     }
 }
