@@ -7,7 +7,7 @@
 
 USE quickcash_db;
 
--- 1. Verify all 14 expected tables exist
+-- 1. Verify all 20 expected tables exist
 SELECT
     table_name,
     engine,
