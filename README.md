@@ -13,7 +13,7 @@ Spring Boot REST API backend for the **QuickCash** micro-lending and field-colle
 
 ## Project Structure
 
-- `src/main/java/com/quickcash/entity/` — 14 JPA entities & 12 domain enums
+- `src/main/java/com/quickcash/entity/` — 20 JPA entities & domain enums
 - `src/main/java/com/quickcash/repository/` — Spring Data JPA repositories & pessimistic lock queries
 - `src/main/java/com/quickcash/service/` — Business logic, repayment scheduling, disbursement OTP, SMS outbox, reconciliation
 - `src/main/java/com/quickcash/controller/` — Role-secured REST endpoints (`OWNER`, `MANAGER`, `COLLECTOR`, `BORROWER`)
@@ -25,7 +25,7 @@ Spring Boot REST API backend for the **QuickCash** micro-lending and field-colle
 For full schema details, ER diagram, and data dictionary, see [docs/DATABASE.md](docs/DATABASE.md).
 
 ```bash
-# 1. Create quickcash_db and all 14 tables
+# 1. Create quickcash_db and all 20 tables
 mysql -u root -p < database/schema.sql
 
 # 2. Apply query-optimized composite indexes
