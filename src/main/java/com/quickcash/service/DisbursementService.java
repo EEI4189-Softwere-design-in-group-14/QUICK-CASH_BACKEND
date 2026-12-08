@@ -160,6 +160,7 @@ public class DisbursementService {
         disbursement.setOtpExpiresAt(expiry);
         disbursement.setOtpVerifiedAt(null);
         disbursement.setDisbursedAt(null);
+        disbursement.setCashHandoverConfirmedAt(null);
         disbursement.setConfirmedBy(null);
 
         disbursement.setStatus(
@@ -310,6 +311,15 @@ public class DisbursementService {
             );
         }
 
+        // An OTP by itself is not proof that the cash was handed over.
+        // Reject missing/false confirmations even when the caller bypasses Flutter.
+        if (request == null || !Boolean.TRUE.equals(request.getCashHandedOver())) {
+            throw new ResponseStatusException(
+                    HttpStatus.BAD_REQUEST,
+                    "Manager must confirm physical cash handover before disbursement"
+            );
+        }
+
         // Verify the submitted OTP against the stored hash.
         boolean validOtp = passwordEncoder.matches(
                 request.getOtp(),
@@ -413,6 +423,7 @@ public class DisbursementService {
         // Step 2: Complete the disbursement.
         disbursement.setOtpVerifiedAt(now);
         disbursement.setDisbursedAt(now);
+        disbursement.setCashHandoverConfirmedAt(now);
         disbursement.setConfirmedBy(manager);
 
         disbursement.setStatus(
@@ -451,7 +462,7 @@ public class DisbursementService {
                 "DISBURSEMENT",
                 saved.getDisbursementId(),
                 loan.getLoanCode(),
-                "Loan cash disbursement completed for LKR "
+                "Manager attested to cash handover; OTP-verified disbursement for LKR "
                         + saved.getAmount()
         );
 

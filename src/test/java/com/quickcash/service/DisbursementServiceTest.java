@@ -140,8 +140,28 @@ class DisbursementServiceTest {
                 new OtpVerifyRequest();
 
         request.setOtp(otp);
+        request.setCashHandedOver(true);
 
         return request;
+    }
+
+    @Test
+    void cashHandoverIsRequiredBeforeOtpCanCompleteDisbursement() {
+        OtpVerifyRequest request = createRequest("123456");
+        request.setCashHandedOver(false);
+
+        ResponseStatusException exception = assertThrows(
+                ResponseStatusException.class,
+                () -> service.confirmDisbursement(
+                        DISBURSEMENT_ID, MANAGER_EMAIL, request)
+        );
+
+        assertEquals(HttpStatus.BAD_REQUEST, exception.getStatusCode());
+        assertEquals(LoanStatus.APPROVED, loan.getStatus());
+        assertEquals(DisbursementStatus.OTP_PENDING, disbursement.getStatus());
+        assertNull(disbursement.getCashHandoverConfirmedAt());
+        verifyNoInteractions(passwordEncoder);
+        verifyNoInteractions(installmentScheduleService);
     }
 
     // Test 1: Incorrect OTP increases attempt count.
@@ -432,6 +452,7 @@ class DisbursementServiceTest {
         assertNotNull(
                 disbursement.getDisbursedAt()
         );
+        assertNotNull(disbursement.getCashHandoverConfirmedAt());
 
         verify(loanRepository).save(loan);
 

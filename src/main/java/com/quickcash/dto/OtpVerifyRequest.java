@@ -1,6 +1,8 @@
 package com.quickcash.dto;
 
+import jakarta.validation.constraints.AssertTrue;
 import jakarta.validation.constraints.NotBlank;
+import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Pattern;
 
 public class OtpVerifyRequest {
@@ -12,6 +14,10 @@ public class OtpVerifyRequest {
     )
     private String otp;
 
+    @NotNull(message = "Cash handover confirmation is required")
+    @AssertTrue(message = "Cash must be handed over before confirmation")
+    private Boolean cashHandedOver;
+
     public OtpVerifyRequest() {
     }
 
@@ -21,5 +27,13 @@ public class OtpVerifyRequest {
 
     public void setOtp(String otp) {
         this.otp = otp;
+    }
+
+    public Boolean getCashHandedOver() {
+        return cashHandedOver;
+    }
+
+    public void setCashHandedOver(Boolean cashHandedOver) {
+        this.cashHandedOver = cashHandedOver;
     }
 }

@@ -40,6 +40,9 @@ public class Disbursement {
 
     private LocalDateTime disbursedAt;
 
+    @Column(name = "cash_handover_confirmed_at")
+    private LocalDateTime cashHandoverConfirmedAt;
+
     @ManyToOne(fetch = FetchType.LAZY)
     @JoinColumn(name = "confirmed_by")
     private User confirmedBy;
@@ -113,6 +116,14 @@ public class Disbursement {
 
     public void setDisbursedAt(LocalDateTime disbursedAt) {
         this.disbursedAt = disbursedAt;
+    }
+
+    public LocalDateTime getCashHandoverConfirmedAt() {
+        return cashHandoverConfirmedAt;
+    }
+
+    public void setCashHandoverConfirmedAt(LocalDateTime cashHandoverConfirmedAt) {
+        this.cashHandoverConfirmedAt = cashHandoverConfirmedAt;
     }
 
     public User getConfirmedBy() {

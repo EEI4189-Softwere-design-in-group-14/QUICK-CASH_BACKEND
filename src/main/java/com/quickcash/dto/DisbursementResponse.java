@@ -17,6 +17,7 @@ public class DisbursementResponse {
 
     private LocalDateTime otpVerifiedAt;
     private LocalDateTime disbursedAt;
+    private LocalDateTime cashHandoverConfirmedAt;
 
     private String confirmedBy;
 
@@ -44,6 +45,9 @@ public class DisbursementResponse {
 
         this.disbursedAt =
                 disbursement.getDisbursedAt();
+
+        this.cashHandoverConfirmedAt =
+                disbursement.getCashHandoverConfirmedAt();
 
         if (disbursement.getConfirmedBy() != null) {
 
@@ -80,6 +84,10 @@ public class DisbursementResponse {
 
     public LocalDateTime getDisbursedAt() {
         return disbursedAt;
+    }
+
+    public LocalDateTime getCashHandoverConfirmedAt() {
+        return cashHandoverConfirmedAt;
     }
 
     public String getConfirmedBy() {
